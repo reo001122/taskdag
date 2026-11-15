@@ -1301,6 +1301,13 @@ export default {
         `拡大した状態で ${i + 1} 件目の Task が増える`,
         `return document.querySelectorAll('.task').length === ${beforeZoomedCount + i + 1}`,
       );
+      /*
+        フォーカスが着いてから Escape を送る(#18)。着く前に送ると Escape は body へ
+        落ち、そのあとで開いた入力欄が閉じられずに残る。残った欄は次の addTask の
+        「入力欄が閉じる」を満たさなくさせる(落ちた回は、窓の外に既定名「新しいタスク」
+        の欄が1つ残っていた)。
+      */
+      await waitForFocus();
       await key({ key: 'Escape', code: 27 });
       await wait(200);
     }
