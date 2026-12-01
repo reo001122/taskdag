@@ -3,7 +3,7 @@
 描画されているアプリを実際に操作して、**対話が期待どおりに起きるか**を見る道具。
 
 ```bash
-npm run probe                      # 全シナリオ(6本 80項目、約20秒)
+npm run probe                      # 全シナリオ(9本、約20秒)
 npm run probe -- --scenario=editing
 npm run probe -- --show-logs       # main と renderer のログも流す
 npm run probe -- --no-build        # ビルド済みのものを使う

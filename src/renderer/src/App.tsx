@@ -1089,6 +1089,28 @@ export function App(): React.JSX.Element {
             空にした Backspace から。どれも対象がはっきりしている経路にまとめる。
           */
           deleteKeyCode={null}
+          /*
+            React Flow が付ける読み上げの説明と、キーボードの既定操作を外す(#13)。
+
+            既定ではカードと矢印に「Enter か Space で選ぶ。Delete で消す」という
+            英語の説明が付くが、この画面ではどれも成り立たない(nodesFocusable /
+            edgesFocusable を切り、Delete も無効にしてある)。説明が実際の挙動と
+            食い違うので外す。ライブ領域(矢印キーで動かした位置の読み上げ)も
+            一緒に消えるが、矢印キーによる移動は止めてあるので読み上げる対象が無い。
+            キーは keymap.ts が受けており、React Flow 側のキー処理には頼っていない。
+          */
+          disableKeyboardA11y
+          /*
+            Shift+ドラッグの範囲選択を外す(#13)。
+
+            既定(selectionKeyCode = Shift)では、余白を Shift で引くと複数のカードが
+            選ばれ、その1枚を掴むと選んだ全部が一緒に動く。実測では、掴んだ先の
+            見出しへ落とすと、選んだ別の Task まで childTask として入れ子になった。
+            このアプリの選択は「印の行」1つで、複数のカードを同時に動かす操作は
+            設計していない(座標・所属・Undo の単位が1件ずつ)。Shift は Shift+↑↓
+            にも使っているので、紛れ込む余地も残さない。
+          */
+          selectionKeyCode={null}
           fitView
           minZoom={0.2}
           /*
