@@ -217,8 +217,16 @@ export function actions(probe) {
       const hit = document.elementFromPoint(p.x, p.y);
       const ok = ${hitSelector ? `hit?.closest(${JSON.stringify(hitSelector)}) === found` : 'hit === target'};
       if (!ok) {
+        const rc = (el) => {
+          if (!el) return null;
+          const b = el.getBoundingClientRect();
+          return [b.left, b.top, b.width, b.height].map(Math.round).join(',');
+        };
         throw new Error(
-          '覆われている(' + ${label} + '): ' + (hit?.className?.toString?.().slice(0, 60) ?? '?'),
+          '覆われている(' + ${label} + '): ' + (hit?.className?.toString?.().slice(0, 60) ?? '?') +
+            ' 点=' + p.x + ',' + p.y + ' 対象=' + rc(target) + ' 覆うもの=' + rc(hit) +
+            ' 窓=' + innerWidth + 'x' + innerHeight +
+            ' viewport=' + (document.querySelector('.react-flow__viewport')?.style.transform ?? ''),
         );
       }
       return p;
