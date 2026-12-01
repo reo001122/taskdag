@@ -817,7 +817,12 @@ export function TaskNode({ data, selected, width }: NodeProps): React.JSX.Elemen
                           type="button"
                           className="state-button"
                           title="メモ"
-                          onClick={() => setMemoTarget(child.id)}
+                          /*
+                            名前を編集している間に押しても効くよう、押した時点で
+                            効かせる(Task の ✎ と同じ。#22)。onClick では、閉じて
+                            ノードが縮んだ分だけボタンが動き、click が成立しない。
+                          */
+                          onPointerDown={onPress(() => setMemoTarget(child.id))}
                         >
                           ✎
                         </button>
