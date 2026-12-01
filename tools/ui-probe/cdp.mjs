@@ -275,8 +275,40 @@ export async function connect(port, { onConsole, expectedUrlPrefix, timeoutMs = 
    * として送ると、ホバーが立たない(× が出ない、といった形で出た)。
    * 押している間の移動だけ、呼ぶ側が 1 を渡す。
    */
-  const mouse = async (type_, x, y, { button = 'left', buttons = 0 } = {}) => {
-    await send('Input.dispatchMouseEvent', { type: type_, x, y, button, buttons, clickCount: 1 });
+  const mouse = async (type_, x, y, { button = 'left', buttons = 0, modifiers = 0 } = {}) => {
+    await send('Input.dispatchMouseEvent', {
+      type: type_,
+      x,
+      y,
+      button,
+      buttons,
+      clickCount: 1,
+      modifiers,
+    });
+  };
+
+  /**
+   * 修飾キーを押したままにして fn を走らせ、終わったら離す。
+   *
+   * React Flow の範囲選択(Shift)や複数選択(Cmd)は、キーの押下を window で
+   * 見ている。マウスイベントに修飾だけ付けても効かない場合があるので、キーの
+   * 押下そのものを送り、マウスにも同じ修飾を付ける。fn には修飾の値を渡す。
+   */
+  const holding = async (name, fn) => {
+    const bits = { Shift: MODIFIER.shift, Meta: MODIFIER.meta, Control: MODIFIER.ctrl }[name];
+    const codes = { Shift: 16, Meta: 91, Control: 17 };
+    const base = {
+      key: name,
+      windowsVirtualKeyCode: codes[name],
+      nativeVirtualKeyCode: codes[name],
+      modifiers: bits,
+    };
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...base });
+    try {
+      return await fn(bits);
+    } finally {
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base, modifiers: 0 });
+    }
   };
 
   /** 2本指スクロール。deltaY だけ渡せば縦、modifiers に 4 を渡すと Cmd 併用。 */
@@ -291,15 +323,15 @@ export async function connect(port, { onConsole, expectedUrlPrefix, timeoutMs = 
     });
   };
 
-  const drag = async (from, to, steps = 10) => {
-    await mouse('mousePressed', from.x, from.y, { buttons: 1 });
+  const drag = async (from, to, steps = 10, { modifiers = 0 } = {}) => {
+    await mouse('mousePressed', from.x, from.y, { buttons: 1, modifiers });
     for (let i = 1; i <= steps; i += 1) {
       const x = from.x + ((to.x - from.x) * i) / steps;
       const y = from.y + ((to.y - from.y) * i) / steps;
-      await mouse('mouseMoved', x, y, { buttons: 1 });
+      await mouse('mouseMoved', x, y, { buttons: 1, modifiers });
       await wait(16);
     }
-    await mouse('mouseReleased', to.x, to.y, { buttons: 0 });
+    await mouse('mouseReleased', to.x, to.y, { buttons: 0, modifiers });
   };
 
   /**
@@ -335,6 +367,7 @@ export async function connect(port, { onConsole, expectedUrlPrefix, timeoutMs = 
     key,
     type,
     mouse,
+    holding,
     drag,
     wheel,
     emulateColorScheme,
