@@ -1,3 +1,4 @@
+import a11y from './a11y.mjs';
 import align from './align.mjs';
 import archiving from './archiving.mjs';
 import deleting from './deleting.mjs';
@@ -16,4 +17,5 @@ export const SCENARIOS = [
   deleting,
   archiving,
   persistence,
+  a11y,
 ];

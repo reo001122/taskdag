@@ -1,6 +1,6 @@
 import { type Edge, MarkerType, type Node } from '@xyflow/react';
 import type { Rect } from '../../shared/geometry';
-import type { Command, GraphSnapshot } from '../../shared/ipc';
+import type { Command, GraphSnapshot, Progress } from '../../shared/ipc';
 import { projectColorAt } from './colors';
 import type { DependencyEdgeData } from './DependencyEdge';
 import type { ProjectNodeData } from './ProjectNode';
@@ -13,6 +13,12 @@ import type { AutoEdit, TaskNodeData } from './TaskNode';
   編集要求にも依存しないので、別の関数に分けてある。App.tsx 側の useMemo も
   この境界で分かれていて、印が動いてもエッジは作り直されない。
 */
+
+const PROGRESS_LABEL: Record<Progress, string> = {
+  not_done: '未着手',
+  in_progress: '着手中',
+  done: '完了',
+};
 
 /** 完了済みを隠す設定のとき、隠す Task の id。 */
 function hiddenTaskIds(snapshot: GraphSnapshot): Set<string> {
@@ -81,6 +87,8 @@ export function buildProjectFrames(
     return {
       id: `project:${project.id}`,
       type: 'projectFrame',
+      // 既定では付かない。名前を持つ要素が、支援技術には名前のない塊に見える。
+      ariaLabel: project.name,
       position: project.position,
       data: data as never,
       // dragHandle は指定しない。枠の内側のどこを掴んでも動く。
@@ -132,6 +140,8 @@ export function buildTaskNodes(
       return {
         id: task.id,
         type: 'task',
+        // 名前と状態。状態は画面では四角の色で示しているため、文字では出ていない。
+        ariaLabel: [task.title, PROGRESS_LABEL[task.progress]].filter(Boolean).join('、'),
         // 取っ手からだけ動かす(FR-6)。本体のどこでも掴めると、childTask の
         // 取っ手との違いが読めず、掴めるかどうかが場所ごとに変わる。
         dragHandle: '.task-grip',
@@ -149,6 +159,7 @@ export function buildTaskNodes(
  */
 export function buildEdges(snapshot: GraphSnapshot, onRemove: (id: string) => void): Edge[] {
   const hidden = hiddenTaskIds(snapshot);
+  const titleOf = new Map(snapshot.tasks.map((t) => [t.id, t.title] as const));
   return snapshot.edges
     .filter((e) => !hidden.has(e.from) && !hidden.has(e.to))
     .map((e) => {
@@ -158,6 +169,9 @@ export function buildEdges(snapshot: GraphSnapshot, onRemove: (id: string) => vo
         source: e.from,
         target: e.to,
         type: 'dependency',
+        // 既定は「Edge from <id> to <id>」で、id は使い手に見えないもの。
+        // 空だとその既定に戻るので、名前が無い端は「(無題)」とする。
+        ariaLabel: `${titleOf.get(e.from) || '(無題)'} → ${titleOf.get(e.to) || '(無題)'}`,
         data: data as never,
         // 向きが依存の向きそのもの。線だけでは「どちらが先か」が伝わらない。
         markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 },

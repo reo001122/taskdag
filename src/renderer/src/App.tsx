@@ -1089,6 +1089,17 @@ export function App(): React.JSX.Element {
             空にした Backspace から。どれも対象がはっきりしている経路にまとめる。
           */
           deleteKeyCode={null}
+          /*
+            React Flow が付ける読み上げの説明と、キーボードの既定操作を外す(#13)。
+
+            既定ではカードと矢印に「Enter か Space で選ぶ。Delete で消す」という
+            英語の説明が付くが、この画面ではどれも成り立たない(nodesFocusable /
+            edgesFocusable を切り、Delete も無効にしてある)。説明が実際の挙動と
+            食い違うので外す。ライブ領域(矢印キーで動かした位置の読み上げ)も
+            一緒に消えるが、矢印キーによる移動は止めてあるので読み上げる対象が無い。
+            キーは keymap.ts が受けており、React Flow 側のキー処理には頼っていない。
+          */
+          disableKeyboardA11y
           fitView
           minZoom={0.2}
           /*
