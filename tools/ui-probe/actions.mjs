@@ -34,6 +34,7 @@ export function actions(probe) {
    * childTask は Shift+Enter で続けて足す(FR-2)。
    */
   const addTask = async (title, children = []) => {
+    await watchViewport();
     const before = await evaluate(`return document.querySelectorAll('.task').length`);
     await clickToolbar('Task');
     await waitFor(
@@ -50,6 +51,54 @@ export function actions(probe) {
     await key({ key: 'Enter', code: 13 });
     await waitFor('入力欄が閉じる', `return !document.querySelector('.text-input')`);
   };
+
+  /**
+   * 表示の変換・Task の数・運び中の数・未測定の数が変わるたびに、時刻つきで残す(#23)。
+   *
+   * 「運んでいる間に画面が動いた」が負荷時に1度だけ出たが、再現できなかった
+   * (負荷をかけて24回)。次に落ちたとき、**落ち着いたはずの画面がいつ・何と
+   * 一緒に動いたか**が読めるよう、settleLayout の前から毎フレーム見て残す。
+   * 何度呼んでも1本だけ走る。マウスの動きも混ぜる(自動スクロールか、測り直しか
+   * の見分けに使う)。
+   */
+  const watchViewport = () =>
+    evaluate(`
+      if (window.__vpLog) return 1;
+      const t0 = performance.now();
+      const log = [];
+      const push = (line) => {
+        log.push(Math.round(performance.now() - t0) + ' ' + line);
+        if (log.length > 400) log.shift();
+      };
+      const snap = () => {
+        const ns = [...document.querySelectorAll('.react-flow__node')];
+        return [
+          document.querySelector('.react-flow__viewport')?.style.transform ?? '',
+          ns.length,
+          ns.filter((n) => n.classList.contains('dragging')).length,
+          ns.filter((n) => getComputedStyle(n).visibility === 'hidden').length,
+        ].join('|');
+      };
+      for (const t of ['pointerdown', 'pointerup']) {
+        document.addEventListener(t, (e) => push('mouse ' + t + ' ' + e.clientX + ',' + e.clientY), true);
+      }
+      let moves = 0;
+      document.addEventListener('pointermove', (e) => {
+        if (moves++ % 4 === 0) push('mouse move ' + e.clientX + ',' + e.clientY);
+      }, true);
+      let last = null;
+      const tick = () => {
+        const s = snap();
+        if (s !== last) { push(s); last = s; }
+        requestAnimationFrame(tick);
+      };
+      tick();
+      window.__vpLog = log;
+      return 1;
+    `);
+
+  /** watchViewport の記録の末尾。 */
+  const viewportLog = () => evaluate(`return (window.__vpLog ?? []).slice(-60)`);
 
   /** 左下の「全体を表示」。画面の外に出たものを呼び戻す。 */
   const fitView = async () => {
@@ -76,6 +125,7 @@ export function actions(probe) {
    * viewport の変換と全 Task の矩形が、続けて3回(80ms 間隔)同じになれば落ち着いたとみなす。
    */
   const settleLayout = async () => {
+    await watchViewport();
     const sample = `
       const vp = document.querySelector('.react-flow__viewport')?.style.transform ?? '';
       const rects = [...document.querySelectorAll('.react-flow__node')].map((n) => {
@@ -260,6 +310,8 @@ export function actions(probe) {
     addTask,
     fitView,
     settleLayout,
+    watchViewport,
+    viewportLog,
     connect,
     taskCount,
     edgeCount,
