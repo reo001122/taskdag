@@ -33,12 +33,30 @@ export default {
 
     /** 端をドラッグして繋ぐ。ドメインの循環判定はここを通ってしか働かない。 */
 
+    /*
+      直近の connect が見ていたもの(#21)。負荷時に一度だけ「矢印が 1 本になる」で
+      落ちたが、そのとき掴んだ端・離した先に何がいたか、矢印がいつ何本だったかを
+      残していなかった。次に落ちたとき、これで「繋ぎ損ねた」のか「繋いだが反映が
+      遅い」のかを分ける。
+    */
+    let lastConnect = null;
+    const link = async (from, to) => {
+      lastConnect = await connect(from, to);
+    };
+
     /** 矢印の本数が n 本に落ち着くまで待つ(コマンドの往復ぶん)。 */
-    const edgesSettle = (n) =>
-      waitFor(
-        `矢印が ${n} 本になる`,
-        `return document.querySelectorAll('.react-flow__edge').length === ${n}`,
-      );
+    const edgesSettle = async (n) => {
+      try {
+        await waitFor(
+          `矢印が ${n} 本になる`,
+          `return document.querySelectorAll('.react-flow__edge').length === ${n}`,
+        );
+      } catch (error) {
+        throw new Error(`${error.message}\n  直近の接続: ${JSON.stringify(lastConnect)}`, {
+          cause: error,
+        });
+      }
+    };
 
     /*
       状態を1つ進める(未着手 → 着手中 → 完了)。
@@ -67,9 +85,9 @@ export default {
 
     const soloHeight = (await look('A')).height;
 
-    await connect('A', 'B');
+    await link('A', 'B');
     await edgesSettle(1);
-    await connect('B', 'C');
+    await link('B', 'C');
     await edgesSettle(2);
     check('B-1a 端をドラッグして依存を張れる', (await edgeCount()) === 2, await edgeCount());
 
@@ -122,14 +140,14 @@ export default {
 
     // 循環になる接続は成立しない(FR-3)
     await edgesSettle(2);
-    await connect('C', 'A');
+    await link('C', 'A');
     await wait(400);
     check('B-4 循環になる接続は成立しない', (await edgeCount()) === 2, await edgeCount());
 
     // 着手中でも枠線は軸 a のまま(FR-5)
     await addTask('D');
     await fitView();
-    await connect('C', 'D');
+    await link('C', 'D');
     await edgesSettle(3);
     await advance('D', 1); // 着手中へ
     const d = await look('D');
