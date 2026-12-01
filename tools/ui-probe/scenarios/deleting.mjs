@@ -78,6 +78,17 @@ export default {
       await wait(300);
     };
 
+    /*
+      右上のキー操作の一覧をたたんでおく(#20)。
+
+      一覧は React Flow の Panel で、「全体を表示」はそれを避けて収めない。新しい
+      Task が右上の桝に置かれると、× が一覧の下に入る(実測: 一覧の左端 1045px に
+      対し × の中心が 1043.5px。1.5px 違えば覆われる)。一覧が Task を隠すこと自体を
+      どう扱うかは製品側の問い。ここは削除の確認を見る場なので、一覧を外す。
+    */
+    await evaluate(`document.querySelector('.help-close').click(); return 1;`);
+    await waitFor('一覧がたたまれる', `return !!document.querySelector('.help-collapsed')`);
+
     // --- A→B→C の B を消す。入力も出力も1本なので A→C へ繋ぎ直される ---
     await addTask('A');
     await addTask('B', ['子1', '子2']);

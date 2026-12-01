@@ -103,6 +103,8 @@ export function actions(probe) {
    *
    * 端が見つからないときは投げる。黙って何もしないと、繋がらなかったことが
    * 「繋いだのに矢印が出ない」という別の失敗に化ける。
+   *
+   * 戻り値は、掴む前・離した直後・400ms 後に見えていたもの(診断用。判定には使わない)。
    */
   const connect = async (from, to) => {
     const points = await evaluate(`
@@ -119,8 +121,28 @@ export function actions(probe) {
       };
     `);
     if (!points) throw new Error(`端が見つからない: ${from} → ${to}`);
+    // 落ちたときに何が見えていたかを残す(#21)。再試行はしない。
+    const probeAt = `
+      const hit = (p) => {
+        const e = document.elementFromPoint(p.x, p.y);
+        return e ? e.className.toString().slice(0, 40) + '@' + (e.closest('.react-flow__node')?.querySelector('.task-title')?.textContent ?? '-') : null;
+      };
+      return {
+        hitFrom: hit(${JSON.stringify(points.from)}),
+        hitTo: hit(${JSON.stringify(points.to)}),
+        edges: document.querySelectorAll('.react-flow__edge').length,
+        viewport: document.querySelector('.react-flow__viewport')?.style.transform ?? '',
+        nodes: [...document.querySelectorAll('.react-flow__node')].map((n) => {
+          const r = n.getBoundingClientRect();
+          return n.querySelector('.task-title')?.textContent + ':' + [r.left, r.top, r.width, r.height].map(Math.round).join(',');
+        }),
+      };`;
+    const before = await evaluate(probeAt);
     await drag(points.from, points.to);
+    const during = await evaluate(probeAt);
     await wait(400);
+    const after = await evaluate(probeAt);
+    return { from, to, points, before, during, after };
   };
 
   /** 今ある Task の数。増減を見るときの起点に使う。 */
@@ -217,8 +239,16 @@ export function actions(probe) {
       const hit = document.elementFromPoint(p.x, p.y);
       const ok = ${hitSelector ? `hit?.closest(${JSON.stringify(hitSelector)}) === found` : 'hit === target'};
       if (!ok) {
+        const rc = (el) => {
+          if (!el) return null;
+          const b = el.getBoundingClientRect();
+          return [b.left, b.top, b.width, b.height].map(Math.round).join(',');
+        };
         throw new Error(
-          '覆われている(' + ${label} + '): ' + (hit?.className?.toString?.().slice(0, 60) ?? '?'),
+          '覆われている(' + ${label} + '): ' + (hit?.className?.toString?.().slice(0, 60) ?? '?') +
+            ' 点=' + p.x + ',' + p.y + ' 対象=' + rc(target) + ' 覆うもの=' + rc(hit) +
+            ' 窓=' + innerWidth + 'x' + innerHeight +
+            ' viewport=' + (document.querySelector('.react-flow__viewport')?.style.transform ?? ''),
         );
       }
       return p;
