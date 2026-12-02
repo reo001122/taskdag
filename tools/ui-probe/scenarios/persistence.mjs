@@ -80,7 +80,7 @@ export default {
     await evaluate(`document.querySelector('.task .state-toggle').click(); return 1;`);
     await wait(350);
     await evaluate(`
-      [...document.querySelectorAll('.task-actions .state-button')].find((b) => b.textContent === '▾').click();
+      [...document.querySelectorAll('.task-actions .state-button')].find((b) => b.textContent === '▾').dispatchEvent(new PointerEvent('pointerdown', { button: 0, bubbles: true, cancelable: true }));
       return 1;
     `);
     await wait(400);
