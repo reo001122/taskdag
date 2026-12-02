@@ -82,6 +82,63 @@ const edgeTypes: EdgeTypes = { dependency: DependencyEdge };
 
 const nodeTypes: NodeTypes = { task: TaskNode, projectFrame: ProjectFrameNode };
 
+/**
+ * 確認ダイアログの予告を重ねた表示用の配列。state 自体は変えない(onNodesChange 等は
+ * 元の配列に効く)。予告が無いときは同じ配列をそのまま渡す。
+ *
+ * **App() の外に置く。** D-18: App() の中に nodes / edges を捕まえるクロージャがあると、
+ * V8 がそれらを描画ごとの共有コンテキストに置き、node の data に入れたクロージャ経由で
+ * 過去の描画が鎖状に残り続ける。
+ */
+function useShown(
+  nodes: Node[],
+  edges: Edge[],
+  preview: CanvasPreview | null,
+): { shownNodes: Node[]; shownEdges: Edge[] } {
+  const shownNodes = useMemo(() => {
+    if (!preview) return nodes;
+    const doomed = new Set(preview.doomedTaskIds);
+    return nodes.map((n) =>
+      doomed.has(n.id)
+        ? { ...n, className: [n.className, 'is-doomed'].filter(Boolean).join(' ') }
+        : n,
+    );
+  }, [nodes, preview]);
+  const shownEdges = useMemo(() => {
+    if (!preview) return edges;
+    const removed = new Set(preview.removedEdges.map((e) => `${e.from}->${e.to}`));
+    const marked = edges.map((e) =>
+      removed.has(`${e.source}->${e.target}`)
+        ? {
+            ...e,
+            className: 'is-doomed-edge',
+            markerEnd: {
+              type: MarkerType.ArrowClosed,
+              width: 18,
+              height: 18,
+              color: 'var(--danger)',
+            },
+          }
+        : e,
+    );
+    const present = new Set(nodes.map((n) => n.id));
+    const added: Edge[] = preview.addedEdges
+      .filter((e) => present.has(e.from) && present.has(e.to))
+      .map((e) => ({
+        id: `preview:${e.from}->${e.to}`,
+        source: e.from,
+        target: e.to,
+        className: 'is-preview-edge',
+        selectable: false,
+        focusable: false,
+        deletable: false,
+        markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18, color: 'var(--ready)' },
+      }));
+    return [...marked, ...added];
+  }, [nodes, edges, preview]);
+  return { shownNodes, shownEdges };
+}
+
 export function App(): React.JSX.Element {
   const [snapshot, setSnapshot] = useState<GraphSnapshot | null>(null);
   const { screenToFlowPosition, flowToScreenPosition, getNodes } = useReactFlow();
@@ -139,51 +196,7 @@ export function App(): React.JSX.Element {
   const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
 
-  /*
-    確認ダイアログの予告を重ねた表示用の配列。state 自体は変えない(onNodesChange 等は
-    元の配列に効く)。予告が無いときは同じ配列をそのまま渡す。
-  */
-  const shownNodes = useMemo(() => {
-    if (!preview) return nodes;
-    const doomed = new Set(preview.doomedTaskIds);
-    return nodes.map((n) =>
-      doomed.has(n.id)
-        ? { ...n, className: [n.className, 'is-doomed'].filter(Boolean).join(' ') }
-        : n,
-    );
-  }, [nodes, preview]);
-  const shownEdges = useMemo(() => {
-    if (!preview) return edges;
-    const removed = new Set(preview.removedEdges.map((e) => `${e.from}->${e.to}`));
-    const marked = edges.map((e) =>
-      removed.has(`${e.source}->${e.target}`)
-        ? {
-            ...e,
-            className: 'is-doomed-edge',
-            markerEnd: {
-              type: MarkerType.ArrowClosed,
-              width: 18,
-              height: 18,
-              color: 'var(--danger)',
-            },
-          }
-        : e,
-    );
-    const present = new Set(nodes.map((n) => n.id));
-    const added: Edge[] = preview.addedEdges
-      .filter((e) => present.has(e.from) && present.has(e.to))
-      .map((e) => ({
-        id: `preview:${e.from}->${e.to}`,
-        source: e.from,
-        target: e.to,
-        className: 'is-preview-edge',
-        selectable: false,
-        focusable: false,
-        deletable: false,
-        markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18, color: 'var(--ready)' },
-      }));
-    return [...marked, ...added];
-  }, [nodes, edges, preview]);
+  const { shownNodes, shownEdges } = useShown(nodes, edges, preview);
 
   /**
    * 接続ドラッグ中に、接続してよい相手の集合を保持する。
@@ -853,12 +866,16 @@ export function App(): React.JSX.Element {
     走らせ、現れた時点で選ぶ —— 作った直後に一度走らせるだけでは、まだ
     存在していないので空振りする。
   */
+  // biome-ignore lint/correctness/useExhaustiveDependencies: nodes は読まず、変わったことだけを契機にする(本文は関数形式で現在値を読む)
   useEffect(() => {
     const id = autoEdit?.id;
     if (!id) return;
-    const target = nodes.find((n) => n.id === id && n.type === 'task');
-    if (!target || target.selected) return;
-    setNodes((current) => current.map((n) => ({ ...n, selected: n.id === id })));
+    // 関数形式で現在の配列を読む。ここで nodes を捕まえない(D-18)。
+    setNodes((current) => {
+      const target = current.find((n) => n.id === id && n.type === 'task');
+      if (!target || target.selected) return current;
+      return current.map((n) => ({ ...n, selected: n.id === id }));
+    });
   }, [autoEdit, nodes, setNodes]);
 
   const onAutoEditConsumed = useCallback(() => {
