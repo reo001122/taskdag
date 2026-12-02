@@ -202,5 +202,63 @@ export default {
         )),
       s,
     );
+
+    // 6. 同じ Task の childTask が2つ(名前が長く、編集が閉じると行の高さが変わる)。
+    //    上の名前を編集中に、下の ↑ ↓ × を押す。下のボタンは編集が閉じると動く。
+    await addTask('親B', [
+      '長い名前の子ども1 '.repeat(6).trim(),
+      '長い名前の子ども2 '.repeat(6).trim(),
+    ]);
+    await fitView();
+    const inB = `[...document.querySelectorAll('.react-flow__node')].find((n) => n.getAttribute('aria-label')?.startsWith('親B、'))`;
+    const bChildren = () =>
+      evaluate(
+        `return [...${inB}.querySelectorAll('.child-title')].map((t) => t.textContent.slice(0, 7) + t.textContent.slice(-1))`,
+      );
+    const lowerBtn = (title) =>
+      evaluate(`
+        const child = ${inB}.querySelectorAll('.child')[1];
+        const r = [...child.querySelectorAll('.state-button')].find((b) => b.title === ${JSON.stringify(title)}).getBoundingClientRect();
+        return Math.round(r.top + r.height / 2);
+      `);
+    const editUpperOfB = async () => {
+      await evaluate(`${inB}.querySelectorAll('.child-title')[0].click(); return 1;`);
+      await waitFor('入力欄が開く', `return !!document.querySelector('.child .text-input')`);
+      await waitForFocus();
+    };
+    for (const [title, name] of [
+      ['上へ', '↑'],
+      ['削除', '×'],
+    ]) {
+      await editUpperOfB();
+      const editingY = await lowerBtn(title);
+      await type('Q');
+      const at = await evaluate(`
+        const child = ${inB}.querySelectorAll('.child')[1];
+        const r = [...child.querySelectorAll('.state-button')].find((b) => b.title === ${JSON.stringify(title)}).getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+      `);
+      await mouse('mousePressed', at.x, at.y, { buttons: 1 });
+      await mouse('mouseReleased', at.x, at.y, { buttons: 0 });
+      await wait(500);
+      const after = await bChildren();
+      const closedY = after.length === 2 ? await lowerBtn(title) : null;
+      s = await state();
+      if (title === '上へ') {
+        check(
+          `CB-6 上を編集中に下の ${name}(押した y=${at.y} / 編集中 y=${editingY} / 閉じた後 y=${closedY})`,
+          s.textInputs === 0 && after.length === 2 && after[0].endsWith('2') && after[1] === 'QQ',
+          { after, s },
+        );
+      } else {
+        check(
+          `CB-6 上を編集中に下の ${name}(押した y=${at.y} / 編集中 y=${editingY})`,
+          s.textInputs === 0 && after.length === 1,
+          { after, s },
+        );
+      }
+      await undo();
+      await undo();
+    }
   },
 };

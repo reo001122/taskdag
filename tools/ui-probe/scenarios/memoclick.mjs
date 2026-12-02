@@ -160,5 +160,92 @@ export default {
       s,
     );
     await key({ key: 'Escape', code: 27 });
+    await wait(300);
+
+    // 6. 同じ Task の childTask が2つ。上の名前を編集中に、下の ✎ を押す(逆も)。
+    //    編集が閉じると行の高さが変わり、下のボタンは動く。実際に動くことを測ってから押す。
+    await addTask('親C', [
+      '長い名前の子ども1 '.repeat(6).trim(),
+      '長い名前の子ども2 '.repeat(6).trim(),
+    ]);
+    await fitView();
+    const rectOf = (nth) =>
+      evaluate(`
+        const child = [...document.querySelectorAll('.react-flow__node')]
+          .find((n) => n.getAttribute('aria-label')?.startsWith('親C、'))
+          .querySelectorAll('.child')[${nth}];
+        const r = [...child.querySelectorAll('.state-button')].find((b) => b.title === 'メモ').getBoundingClientRect();
+        return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+      `);
+    const editChildOfC = async (nth) => {
+      await evaluate(
+        `[...document.querySelectorAll('.react-flow__node')]
+          .find((n) => n.getAttribute('aria-label')?.startsWith('親C、'))
+          .querySelectorAll('.child-title')[${nth}].click(); return 1;`,
+      );
+      await waitFor(
+        'childTask の入力欄が開く',
+        `return !!document.querySelector('.child .text-input')`,
+      );
+      await waitForFocus();
+    };
+    /** 押した瞬間に pointerdown を受けた要素を記録する。 */
+    await evaluate(`
+      window.__pd = [];
+      document.addEventListener('pointerdown', (e) => {
+        window.__pd.push((e.target.title || e.target.className || e.target.tagName) + '');
+      }, true);
+      return 1;
+    `);
+    const pressAtNow = async (nth) => {
+      const at = await rectOf(nth);
+      await evaluate(`window.__pd.length = 0; return 1;`);
+      await mouse('mousePressed', at.x, at.y, { buttons: 1 });
+      await mouse('mouseReleased', at.x, at.y, { buttons: 0 });
+      await wait(500);
+      return { at, got: await evaluate(`return window.__pd.slice()`) };
+    };
+    const childMemo = () =>
+      evaluate(`
+        const m = document.querySelectorAll('.memo-input');
+        return { n: m.length, inChild: m.length === 1 && !!m[0].closest('.child'),
+          owner: m[0]?.closest('.child')?.querySelector('.child-title')?.textContent ?? null,
+          focus: document.activeElement === m[0],
+          inputs: document.querySelectorAll('.text-input').length };
+      `);
+
+    for (const [editNth, pressNth, label] of [
+      [0, 1, 'M-6 上を編集中に下の ✎'],
+      [1, 0, 'M-7 下を編集中に上の ✎'],
+      [0, 0, 'M-8 上を編集中に上の ✎'],
+      [1, 1, 'M-9 下を編集中に下の ✎'],
+    ]) {
+      await editChildOfC(editNth);
+      const editing = await rectOf(pressNth);
+      await key({ key: 'Escape', code: 27 });
+      await wait(300);
+      const closed = await rectOf(pressNth);
+      await editChildOfC(editNth);
+      await type('Q');
+      const r = await pressAtNow(pressNth);
+      const m = await childMemo();
+      const shifted = editing.y !== closed.y;
+      check(
+        label +
+          '(編集中 ' +
+          JSON.stringify(editing) +
+          ' / 閉じた後 ' +
+          JSON.stringify(closed) +
+          ' / 押した先 ' +
+          JSON.stringify(r.got) +
+          ')',
+        m.n === 1 && m.inChild && m.focus && m.inputs === 0,
+        { m, r, editing, closed, shifted },
+      );
+      console.log('  shift(' + label + ') dy=' + (closed.y - editing.y));
+      await key({ key: 'Escape', code: 27 });
+      await wait(300);
+      await undo();
+    }
   },
 };
