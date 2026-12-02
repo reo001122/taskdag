@@ -1,6 +1,7 @@
 import a11y from './a11y.mjs';
 import align from './align.mjs';
 import archiving from './archiving.mjs';
+import childbuttons from './childbuttons.mjs';
 import deleting from './deleting.mjs';
 import editing from './editing.mjs';
 import memoclick from './memoclick.mjs';
@@ -13,6 +14,7 @@ export const SCENARIOS = [
   readiness,
   editing,
   memoclick,
+  childbuttons,
   nesting,
   project,
   align,

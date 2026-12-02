@@ -649,9 +649,14 @@ export function TaskNode({ data, selected, width }: NodeProps): React.JSX.Elemen
                     type="button"
                     className={`state-button${task.collapsed ? ' is-collapsed' : ''}`}
                     title={task.collapsed ? `展開 (${children.length} 件)` : '折りたたむ'}
-                    onClick={() =>
-                      send({ type: 'setTaskCollapsed', id: task.id, collapsed: !task.collapsed })
-                    }
+                    // 名前の編集中でも効くよう、押した時点で効かせる(#22)
+                    onPointerDown={onPress(() =>
+                      send({
+                        type: 'setTaskCollapsed',
+                        id: task.id,
+                        collapsed: !task.collapsed,
+                      }),
+                    )}
                   >
                     {task.collapsed ? `▸ ${children.length}` : '▾'}
                   </button>
@@ -766,7 +771,11 @@ export function TaskNode({ data, selected, width }: NodeProps): React.JSX.Elemen
                         caret={autoEdit?.caret}
                         onEditEnd={onAutoEditConsumed}
                         onCommit={(title) =>
-                          send({ type: 'updateChildTaskTitle', id: child.id, title })
+                          send({
+                            type: 'updateChildTaskTitle',
+                            id: child.id,
+                            title,
+                          })
                         }
                         // Shift+Enter で確定したら、続けてもう1件足す。
                         // 分解は一気に書き出したいので、都度ボタンへ手を戻したくない。
@@ -784,14 +793,19 @@ export function TaskNode({ data, selected, width }: NodeProps): React.JSX.Elemen
                           className="state-button"
                           title="上へ"
                           disabled={index === 0}
-                          onClick={() => {
+                          /*
+                            ↓ ✎ × も同じ。名前の編集中に押しても効くよう、押した時点で
+                            効かせる(#22)。onClick では、閉じてノードが縮んだ分だけ
+                            ボタンが動き、名前が確定するだけで操作は一度も効かない。
+                          */
+                          onPointerDown={onPress(() => {
                             if (!previousVisible) return;
                             send({
                               type: 'reorderChildTask',
                               id: child.id,
                               newIndex: fullIndexOf(previousVisible.id),
                             });
-                          }}
+                          })}
                         >
                           ↑
                         </button>
@@ -801,14 +815,14 @@ export function TaskNode({ data, selected, width }: NodeProps): React.JSX.Elemen
                           className="state-button"
                           title="下へ"
                           disabled={isLast}
-                          onClick={() => {
+                          onPointerDown={onPress(() => {
                             if (!nextVisible) return;
                             send({
                               type: 'reorderChildTask',
                               id: child.id,
                               newIndex: fullIndexOf(nextVisible.id),
                             });
-                          }}
+                          })}
                         >
                           ↓
                         </button>
@@ -831,7 +845,9 @@ export function TaskNode({ data, selected, width }: NodeProps): React.JSX.Elemen
                           type="button"
                           className="state-button"
                           title="削除"
-                          onClick={() => send({ type: 'deleteChildTask', id: child.id })}
+                          onPointerDown={onPress(() =>
+                            send({ type: 'deleteChildTask', id: child.id }),
+                          )}
                         >
                           ×
                         </button>
