@@ -11,7 +11,8 @@ export default {
 
   async run(ctx) {
     const { evaluate, wait, waitFor, mouse, check } = ctx;
-    const { addTask, fitView, locatePoint, settleLayout } = actions(ctx);
+    const { addTask, fitView, locatePoint, settleLayout, watchViewport, viewportLog } =
+      actions(ctx);
 
     /** Task ごとの childTask の並び。 */
     const structure = () =>
@@ -93,6 +94,7 @@ export default {
      * 渡さない場合(例: 何も変わらないはずの操作)は見た目の後片付けだけを待つ。
      */
     const carry = async (from, to, settleCondition) => {
+      await watchViewport();
       const vp0 = await evaluate(
         `return document.querySelector('.react-flow__viewport')?.style.transform`,
       );
@@ -151,8 +153,11 @@ export default {
         `return document.querySelector('.react-flow__viewport')?.style.transform`,
       );
       if (vpNow !== vp0) {
+        const timeline = await viewportLog();
         throw new Error(
-          `運んでいる間に画面が動いた(離す点がずれる): ${vp0} → ${vpNow} 離す点 ${JSON.stringify(to)}`,
+          `運んでいる間に画面が動いた(離す点がずれる): ${vp0} → ${vpNow} 離す点 ${JSON.stringify(to)}` +
+            ` 掴む点 ${JSON.stringify(from)} 窓 ${await evaluate('return innerWidth + "x" + innerHeight')}` +
+            `\n  経過(ms。直前の settleLayout からの分も含む。変換|Task数|dragging数|未測定数):\n    ${(timeline ?? []).join('\n    ')}`,
         );
       }
       await mouse('mouseReleased', to.x, to.y, { buttons: 0 });
