@@ -5,6 +5,7 @@ import childbuttons from './childbuttons.mjs';
 import deleting from './deleting.mjs';
 import editing from './editing.mjs';
 import memoclick from './memoclick.mjs';
+import memory from './memory.mjs';
 import nesting from './nesting.mjs';
 import persistence from './persistence.mjs';
 import project from './project.mjs';
@@ -22,4 +23,5 @@ export const SCENARIOS = [
   archiving,
   persistence,
   a11y,
+  memory,
 ];
