@@ -44,6 +44,9 @@ function Keys({
   );
 }
 
+/** 入力欄を離れてからキャンバスの表示へ戻すまでの猶予。 */
+const CANVAS_DELAY_MS = 100;
+
 type Mode = 'canvas' | 'name' | 'memo';
 
 const HEADINGS: Record<Mode, string> = {
@@ -104,14 +107,46 @@ export function HelpPanel({
   const [mode, setMode] = useState<Mode>('canvas');
 
   useEffect(() => {
-    const onIn = (): void => setMode(modeOf(document.activeElement));
-    // focusout の時点の activeElement は body。移り先は relatedTarget にある。
-    const onOut = (e: FocusEvent): void => setMode(modeOf(e.relatedTarget as Element | null));
-    document.addEventListener('focusin', onIn);
-    document.addEventListener('focusout', onOut);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let pointerDown = false;
+    // 入力欄から入力欄へ移る間に、フォーカスは一瞬どこにも無い(body)か、Task の外枠にある
+    // (別の Task の ✎ を押すと、押した時点で枠へ、離した時点でメモへ移る)。そこで
+    // キャンバスの表示にするとちらつく(#24)。入力欄に入ったときはすぐ切り替え、
+    // キャンバスへ戻すほうだけ少し待つ。ボタンを押している間は待ち続ける。
+    const settle = (): void => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (pointerDown) settle();
+        else setMode(modeOf(document.activeElement));
+      }, CANVAS_DELAY_MS);
+    };
+    const update = (): void => {
+      const next = modeOf(document.activeElement);
+      if (next === 'canvas') {
+        settle();
+      } else {
+        clearTimeout(timer);
+        setMode(next);
+      }
+    };
+    const onDown = (): void => {
+      pointerDown = true;
+    };
+    const onUp = (): void => {
+      pointerDown = false;
+    };
+    document.addEventListener('focusin', update);
+    document.addEventListener('focusout', update);
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('pointerup', onUp, true);
+    document.addEventListener('pointercancel', onUp, true);
     return () => {
-      document.removeEventListener('focusin', onIn);
-      document.removeEventListener('focusout', onOut);
+      clearTimeout(timer);
+      document.removeEventListener('focusin', update);
+      document.removeEventListener('focusout', update);
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('pointerup', onUp, true);
+      document.removeEventListener('pointercancel', onUp, true);
     };
   }, []);
 
