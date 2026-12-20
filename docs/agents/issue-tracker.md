@@ -1,6 +1,11 @@
 # Issue の管理先: GitHub
 
-Issue とスペックは GitHub Issues で管理する。操作はすべて `gh` CLI 経由。
+GitHub Issues は、提案・議論・作業の追跡に使う。操作はすべて `gh` CLI 経由。
+
+**採用した製品の仕様は Issue に置かない。** 仕様は `requirements.md`(唯一の規範文書)へ
+書く。Issue は「何を変えたいか」「どこまで進んだか」を追うためのもので、採用が決まったら
+その内容を `requirements.md` へ移し、Issue からはそこを指す。設計判断は
+`design/decisions.md` に追記する。
 
 ## 規約
 
