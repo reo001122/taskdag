@@ -354,6 +354,17 @@ export async function connect(port, { onConsole, expectedUrlPrefix, timeoutMs = 
     });
   };
 
+  /**
+   * 強制 GC の後の、描画側の JS ヒープ使用量(MB)。
+   *
+   * 生きているものだけが残るので、負荷や時間に左右されない。保持の漏れを見る目的で、
+   * GC が走る前の揺らぎを避けるために3回回す。
+   */
+  const heapUsedMB = async () => {
+    for (let i = 0; i < 3; i += 1) await send('HeapProfiler.collectGarbage');
+    return (await send('Runtime.getHeapUsage')).result.usedSize / 1048576;
+  };
+
   /** 画面をそのまま撮る。見た目の判断は人に渡すためのもので、自動判定はしない。 */
   const screenshot = async (clip) =>
     (await send('Page.captureScreenshot', { format: 'png', ...(clip ? { clip } : {}) })).result
@@ -373,6 +384,7 @@ export async function connect(port, { onConsole, expectedUrlPrefix, timeoutMs = 
     emulateColorScheme,
     setViewportSize,
     screenshot,
+    heapUsedMB,
     close: () => ws.close(),
   };
 }
