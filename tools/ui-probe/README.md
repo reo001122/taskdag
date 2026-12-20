@@ -3,7 +3,7 @@
 描画されているアプリを実際に操作して、**対話が期待どおりに起きるか**を見る道具。
 
 ```bash
-npm run probe                      # 全シナリオ(10本、約20秒)
+npm run probe                      # 全シナリオ(一覧は scenarios/index.mjs)
 npm run probe -- --scenario=editing
 npm run probe -- --show-logs       # main と renderer のログも流す
 npm run probe -- --no-build        # ビルド済みのものを使う
@@ -55,8 +55,8 @@ Protocol 経由で**本物のキーとマウスのイベントを送り、その
   `--remote-debugging-port=0` で OS に選ばせ、そのプロセス自身が標準エラーへ
   出したポートを読む。開いている URL も照合する。
 - コミット前に自動で走る(`.githooks/pre-commit`。画面に関わる変更があるときだけ)。
-- CI にもジョブを置いた(Linux + xvfb)。ただし**まだ CI 上で走ったことがない** ——
-  このリポジトリはまだリモートを持っていない。最初の push で確認すること。
+- CI にもジョブがある(Linux + xvfb。`.github/workflows/ci.yml`)。必須の検査で、
+  落ちれば main への入れ込みが止まる。
 
 ## シナリオを足す
 

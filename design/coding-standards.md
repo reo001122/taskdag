@@ -95,6 +95,7 @@ Phase 4 で `src/main/mcp/`(AIとの境界)が加わる。`ipc/` と同じく ap
   - Undo/Redo が削除+再接続を1単位として戻せること(FR-8)
 - テスト名は要件番号を含める(例: `FR-3: 両側が複数の場合は自動再接続しない`)。要件との追跡可能性を保つため。
 - **UI層に単体テストは書かない。** 「グラフが読みやすいか」はテストが答えられる問いではなく、書いても壊れやすいだけで守ってくれない。UI の正しさは手で確認する(CLAUDE.md §3)。
+  - **例外は `renderer/src/keymap.test.ts` だけ。** `keymap.ts` は画面に触れない純粋関数で、過去に漏れが出た場所であるため(D-14)。表の転記ではなく不変条件で書く。
 
 ## 7. コメント
 
@@ -126,5 +127,5 @@ Phase 4 で `src/main/mcp/`(AIとの境界)が加わる。`ipc/` と同じく ap
 
 ## 9. ツール
 
-- Lint/Format: **Biome**(`biome check --write`)。コミット前に自動実行する。
+- Lint/Format: **Biome**。コミット前に `.githooks/pre-commit` が `npm run check`(`biome ci`。ファイルは書き換えない)を走らせ、違反があればコミットを止める。直すのは手元で `npm run fix`(`biome check --write`)。
 - 型チェックとLintは CI で必須にする(GitHub Actions)。

@@ -80,6 +80,7 @@ CREATE TABLE archived_tasks (
 CREATE INDEX idx_edges_to   ON dependency_edges(to_task_id);
 CREATE INDEX idx_edges_from ON dependency_edges(from_task_id);
 CREATE INDEX idx_child_parent_order ON child_tasks(parent_id, order_index);
+CREATE INDEX idx_archived_at ON archived_tasks(archived_at);
 ```
 
 ### 不変条件とDB制約の対応
@@ -193,17 +194,17 @@ SELECT * FROM task_overview WHERE readiness = 'ready' AND progress <> 'done';
 ドメイン層は操作のたびに新しい `TaskGraph` を生成する(Undoがスナップショット方式であるため)。永続化層は**変更前後のグラフを比較し、差分に対応するSQLのみを実行する**。
 
 ```ts
-type EntityDiff<T> = { inserted: T[]; updated: T[]; deleted: string[] };
+type EntityDiff<R> = { inserted: R[]; updated: R[]; deleted: string[] };   // R は DB 行の型(rows.ts)
 
 type GraphDiff = {
-  projects:   EntityDiff<Project>;
-  tasks:      EntityDiff<Task>;
-  childTasks: EntityDiff<ChildTask>;
-  edges:      EntityDiff<DependencyEdge>;
-  archived:   EntityDiff<ArchivedTask>;   // FR-11
+  projects:   EntityDiff<ProjectRow>;
+  tasks:      EntityDiff<TaskRow>;
+  childTasks: EntityDiff<ChildTaskRow>;
+  edges:      EntityDiff<EdgeRow>;
+  archived:   EntityDiff<ArchivedTaskRow>;   // FR-11
 };
 
-computeDiff(before: TaskGraph, after: TaskGraph): GraphDiff
+computeDiff(before: TaskGraph, after: TaskGraph): GraphDiff   // 内部で toRows(graph) により行へ変換して比較
 applyDiff(db, diff): void   // 1トランザクション内で実行
 ```
 
@@ -269,7 +270,7 @@ Electronの `app.getPath('userData')` 配下に置く。
 
 `PRAGMA user_version` によるバージョン管理を採用する。追加のライブラリを導入しない。
 
-**上に載せたスキーマは現行(user_version = 5)のもの。** 以下は、そこへ至るまでの変更。
+**上に載せたスキーマは現行(user_version = 6)のもの。** 以下は、そこへ至るまでの変更。
 
 ```
 user_version = 1  : 初期スキーマ
@@ -280,6 +281,7 @@ user_version = 2  : Project を「タグ」から「領域」へ(FR-4)
 user_version = 3  : projects.color_index を追加(FR-4)
 user_version = 4  : tasks.memo を追加(FR-10)
 user_version = 5  : child_tasks.memo を追加(FR-10)
+user_version = 6  : archived_tasks テーブルと idx_archived_at を追加(FR-11)
 ```
 
 **v2 の適用順序には制約がある。** SQLite は列を落とす際に既存ビューを検証するため、
@@ -289,7 +291,7 @@ user_version = 5  : child_tasks.memo を追加(FR-10)
 起動時に `user_version` を読み、必要なマイグレーションを順に適用する。
 
 **`user_version` がアプリの想定より新しい場合は、開かずに落とす。** 新しい版が書いたDBを古い版で
-黙って開くと、知らない列や制約を無視したまま書き込んでデータを壊すため。Phase 2で緩やかな依存エッジを追加する際は `ALTER TABLE dependency_edges ADD COLUMN kind TEXT NOT NULL DEFAULT 'strict'` となる見込み(ドメイン設計 1項の判断に対応)。
+黙って開くと、知らない列や制約を無視したまま書き込んでデータを壊すため。v1 の後に緩やかな依存エッジを追加する際は `ALTER TABLE dependency_edges ADD COLUMN kind TEXT NOT NULL DEFAULT 'strict'` となる見込み(ドメイン設計 1項の判断に対応)。
 
 ## 7. WALモードとAIの同時アクセス
 
@@ -301,5 +303,6 @@ user_version = 5  : child_tasks.memo を追加(FR-10)
 ## 8. 未決定・次工程へ
 
 - アプリ未起動時にAIがDBを読む場合の扱い。読み取り専用であれば問題ないが、**アプリ起動中にAIが読んだ内容が古くなる**可能性はある(アプリ側の書き込み後)。AIが都度SELECTする運用であれば実害は小さいと考えられる。
-- MCPサーバーの起動形態(`design/tech-stack.md` の未決定事項)と関連: アプリ未起動時に書き込みを受け付ける必要があるか。必要ならMCPサーバーを独立プロセス化する検討が要る。
-- エクスポート(FR-9)の実装方法。要件としては確定しているが、DBファイルをコピーする導線をどこに置くかは未定。
+- エクスポート(FR-9)の実装方法。要件としては確定しており、Phase 4 の完了条件に含める。DBファイルをコピーする導線をどこに置くかは未定。
+
+決定済み: MCPサーバーの起動形態は、アプリ起動中のみ有効(アプリ未起動時は書き込みを受け付けない)。中継プログラムがローカルソケットでつなぐ(`design/decisions.md` D-19)。
